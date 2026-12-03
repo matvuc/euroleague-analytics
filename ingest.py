@@ -10,24 +10,27 @@ Usage:
 
 Requires: pip install euroleague-api pandas sqlalchemy psycopg2-binary
 """
+import os
 import argparse
 import pandas as pd
+from concurrent.futures import ThreadPoolExecutor
 from euroleague_api.game_stats import GameStats
 
 # config 
 # Season = the START year. 2023 == the 2023-24 season.
 SEASONS = [2020, 2021, 2022, 2023, 2024]
-PG_URL = "postgresql+psycopg2://postgres:postgres@localhost:5432/euroleague"
+PG_URL = os.environ.get("EUROLEAGUE_PG_URL", "postgresql+psycopg2://localhost:5432/euroleague")
 #
 
-
 def pull_seasons(seasons):
-    """Pull game reports for each season. ~ 2 min per season."""
+    """Pull game reports for each season in parallel (I/O-bound → threads)."""
     gs = GameStats("E")
-    frames = []
-    for yr in seasons:
+    def fetch(yr):
         print(f"Pulling season {yr} ...")
-        frames.append(gs.get_game_report_single_season(yr))
+        return gs.get_game_report_single_season(yr)
+
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        frames = list(ex.map(fetch, seasons))
     return pd.concat(frames, ignore_index=True)
 
 
@@ -56,8 +59,11 @@ def to_long(df):
 
 
 def build_dims(long):
-    dim_team = (long[["team_code", "team"]].drop_duplicates()
-                .rename(columns={"team": "team_name"}).sort_values("team_code"))
+    dim_team = (long.sort_values(["team_code", "season"])
+                    .drop_duplicates("team_code", keep="last")
+                    [["team_code", "team"]]
+                    .rename(columns={"team": "team_name"})
+                    .sort_values("team_code"))
     dim_season = pd.DataFrame({"season": sorted(long["season"].unique())})
     dim_season["season_label"] = dim_season["season"].apply(
         lambda y: f"{y}-{str(y + 1)[-2:]}")
