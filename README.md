@@ -100,6 +100,10 @@ single-direction filtering in Power BI.
 
 ## Power BI Report
 
+![Power BI Dashboard](powerbi-dashboard.png)
+
+*Select a single team and season to display the rolling five-game win rate.*
+
 The interactive Power BI report includes four KPI cards, four analytical
 visualizations, and three dropdown slicers.
 
